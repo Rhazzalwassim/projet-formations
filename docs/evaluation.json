@@ -1,0 +1,143 @@
+{
+  "tfidf": {
+    "moyennes": {
+      "precision@3": 0.833,
+      "rappel@3": 0.5,
+      "ndcg@3": 0.846,
+      "precision@5": 0.75,
+      "rappel@5": 0.75,
+      "ndcg@5": 0.783,
+      "temps_moyen_ms": 4.3
+    },
+    "details": [
+      {
+        "profil": "Futur data scientist",
+        "top5": [
+          "Analyse de données avec pandas",
+          "Machine Learning : les fondamentaux",
+          "Statistiques pour la data science",
+          "Introduction à l'intelligence artificielle",
+          "Systèmes de recommandation"
+        ],
+        "precision@3": 1.0,
+        "rappel@3": 0.6,
+        "ndcg@3": 1.0,
+        "precision@5": 0.8,
+        "rappel@5": 0.8,
+        "ndcg@5": 0.854
+      },
+      {
+        "profil": "Débutant web",
+        "top5": [
+          "HTML et CSS : créer son premier site",
+          "JavaScript moderne",
+          "React : interfaces web dynamiques",
+          "Django et Django REST Framework",
+          "Créer des API REST avec FastAPI"
+        ],
+        "precision@3": 1.0,
+        "rappel@3": 0.6,
+        "ndcg@3": 1.0,
+        "precision@5": 0.8,
+        "rappel@5": 0.8,
+        "ndcg@5": 0.854
+      },
+      {
+        "profil": "Spécialiste deep learning",
+        "top5": [
+          "Systèmes de recommandation",
+          "Machine Learning : les fondamentaux",
+          "Deep Learning avec TensorFlow et Keras",
+          "Vision par ordinateur",
+          "Traitement automatique du langage (NLP)"
+        ],
+        "precision@3": 0.333,
+        "rappel@3": 0.2,
+        "ndcg@3": 0.235,
+        "precision@5": 0.6,
+        "rappel@5": 0.6,
+        "ndcg@5": 0.447
+      },
+      {
+        "profil": "Futur ingénieur DevOps",
+        "top5": [
+          "Docker et conteneurisation",
+          "Kubernetes en pratique",
+          "Intégration et déploiement continus (CI/CD)",
+          "Git et GitHub pour travailler en équipe",
+          "Introduction au cloud computing"
+        ],
+        "precision@3": 1.0,
+        "rappel@3": 0.6,
+        "ndcg@3": 1.0,
+        "precision@5": 0.8,
+        "rappel@5": 0.8,
+        "ndcg@5": 0.854
+      },
+      {
+        "profil": "Débutant cybersécurité",
+        "top5": [
+          "Fondamentaux de la cybersécurité",
+          "Réseaux informatiques : les bases",
+          "Anglais technique pour l'informatique",
+          "Sécurité des applications web (OWASP)",
+          "Tests d'intrusion et hacking éthique"
+        ],
+        "precision@3": 0.667,
+        "rappel@3": 0.4,
+        "ndcg@3": 0.765,
+        "precision@5": 0.8,
+        "rappel@5": 0.8,
+        "ndcg@5": 0.83
+      },
+      {
+        "profil": "Développeur backend Python",
+        "top5": [
+          "Créer des API REST avec FastAPI",
+          "Django et Django REST Framework",
+          "HTML et CSS : créer son premier site",
+          "Node.js et Express",
+          "React : interfaces web dynamiques"
+        ],
+        "precision@3": 0.667,
+        "rappel@3": 0.4,
+        "ndcg@3": 0.765,
+        "precision@5": 0.6,
+        "rappel@5": 0.6,
+        "ndcg@5": 0.699
+      },
+      {
+        "profil": "Futur data engineer",
+        "top5": [
+          "Pipelines de données et ETL",
+          "Bases de données NoSQL avec MongoDB",
+          "Fondamentaux du SQL",
+          "Big Data avec Apache Spark",
+          "Administration PostgreSQL"
+        ],
+        "precision@3": 1.0,
+        "rappel@3": 0.6,
+        "ndcg@3": 1.0,
+        "precision@5": 1.0,
+        "rappel@5": 1.0,
+        "ndcg@5": 1.0
+      },
+      {
+        "profil": "Développeur mobile",
+        "top5": [
+          "Développement mobile avec Flutter",
+          "Android avec Kotlin",
+          "Java pour débutants",
+          "Spring Boot : développer des API Java",
+          "Initiation à Python"
+        ],
+        "precision@3": 1.0,
+        "rappel@3": 0.6,
+        "ndcg@3": 1.0,
+        "precision@5": 0.6,
+        "rappel@5": 0.6,
+        "ndcg@5": 0.723
+      }
+    ]
+  }
+}
