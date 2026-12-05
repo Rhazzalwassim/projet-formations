@@ -1,0 +1,108 @@
+@startuml modele_donnees
+hide circle
+skinparam linetype ortho
+
+entity "Utilisateur" as U {
+  * id : int <<PK>>
+  --
+  * email : string <<unique>>
+  nom : string
+  * mot_de_passe_hash : string
+  * role : {etudiant, gestionnaire, admin}
+  actif : bool
+  cree_le : datetime
+}
+
+entity "Profil" as P {
+  * id : int <<PK>>
+  --
+  * utilisateur_id : int <<FK, unique>>
+  niveau : {debutant, intermediaire, avance}
+  competences : JSON (liste)
+  interets : JSON (liste)
+  objectifs : text
+  disponibilite : int (h/semaine)
+  mis_a_jour_le : datetime
+}
+
+entity "Formation" as F {
+  * id : int <<PK>>
+  --
+  * titre : string <<unique>>
+  * description : text
+  prerequis : JSON (liste)
+  * competences : JSON (liste)
+  * niveau : {debutant, intermediaire, avance}
+  * duree_heures : int
+  * domaine : string
+  * modalite : {presentiel, en_ligne, hybride}
+  active : bool
+  cree_le : datetime
+}
+
+entity "Recommandation" as R {
+  * id : int <<PK>>
+  --
+  * utilisateur_id : int <<FK>>
+  profil_snapshot : JSON
+  mode : {contenu, repli}
+  message : text
+  duree_ms : float
+  consultee : bool
+  cree_le : datetime
+}
+
+entity "RecommandationItem" as RI {
+  * id : int <<PK>>
+  --
+  * recommandation_id : int <<FK>>
+  * formation_id : int <<FK>>
+  rang : int
+  score : float
+  explication : JSON
+}
+
+entity "Feedback" as FB {
+  * id : int <<PK>>
+  --
+  * utilisateur_id : int <<FK>>
+  * formation_id : int <<FK>>
+  * recommandation_id : int <<FK>>
+  type : {utile, non_pertinent, deja_suivi}
+  cree_le : datetime
+  ..
+  unique(utilisateur_id, formation_id)
+}
+
+entity "Selection" as S {
+  * id : int <<PK>>
+  --
+  * utilisateur_id : int <<FK>>
+  * formation_id : int <<FK>>
+  cree_le : datetime
+  ..
+  unique(utilisateur_id, formation_id)
+}
+
+entity "Journal" as J {
+  * id : int <<PK>>
+  --
+  utilisateur_id : int (nullable)
+  methode : string
+  endpoint : string
+  code_http : int
+  duree_ms : float
+  date : datetime
+}
+
+U ||--o| P : possède
+U ||--o{ R : reçoit
+R ||--|{ RI : contient
+F ||--o{ RI : est recommandée
+U ||--o{ FB : donne
+F ||--o{ FB : concerne
+R ||--o{ FB : évalue
+U ||--o{ S : choisit
+F ||--o{ S : est choisie
+U |o..o{ J : trace
+@enduml

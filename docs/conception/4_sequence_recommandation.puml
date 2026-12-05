@@ -1,0 +1,44 @@
+@startuml sequence_recommandation
+autonumber
+actor "Étudiant" as E
+participant "Streamlit" as UI
+participant "API FastAPI" as API
+participant "Sécurité\n(JWT + quota)" as SEC
+participant "Moteur de\nrecommandation" as M
+database "SQLite" as DB
+
+E -> UI : Clique « Générer mes recommandations »
+UI -> API : POST /api/v1/recommandations\n{k:5} + Bearer JWT
+API -> SEC : Vérifier jeton, rôle « etudiant », quota
+alt Jeton invalide
+  SEC --> UI : 401 Non authentifié
+else Quota dépassé
+  SEC --> UI : 429 Trop de requêtes
+end
+API -> DB : Charger profil, formations actives, feedbacks
+alt Profil absent
+  API --> UI : 404 « Créez votre profil »
+else Catalogue vide
+  API --> UI : 404 « Catalogue vide »
+end
+API -> M : recommander(profil, formations, feedbacks)
+alt Profil incomplet
+  M --> API : mode « repli » (formations débutant populaires)
+else Profil renseigné
+  M -> M : Vectorisation TF-IDF + similarité cosinus
+  M -> M : Score = 0.55·sim + 0.15·niveau + 0.15·prérequis\n+ 0.15·domaine − 0.10·durée + feedback
+  M -> M : Exclure « déjà suivi », pénaliser « non pertinent »
+  alt Aucune correspondance (similarité < seuil)
+    M --> API : Liste vide + message
+  else
+    M --> API : Top k + explications
+  end
+end
+API -> DB : Enregistrer recommandation + items + journal
+API --> UI : 201 JSON (scores, explications, avertissement)
+UI --> E : Affiche formations, % de correspondance,\ncompétences communes, prérequis manquants
+E -> UI : Feedback : « Utile » / « Non pertinent » / « Déjà suivi »
+UI -> API : POST /api/v1/feedback
+API -> DB : Enregistrer le feedback
+API --> UI : 201
+@enduml

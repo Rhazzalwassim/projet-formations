@@ -111,8 +111,16 @@ def page_profil():
     else:
         st.subheader("3. Disponibilité")
         b["disponibilite"] = st.slider("Heures disponibles par semaine", 0, 40, int(b["disponibilite"]))
-        st.write("**Récapitulatif**")
-        st.json(b)
+        st.write("**Récapitulatif de votre profil**")
+        with st.container(border=True):
+            r1, r2 = st.columns(2)
+            r1.markdown(f"**Niveau :** {NIVEAUX[b['niveau']]}")
+            r2.markdown(f"**Disponibilité :** {b['disponibilite']} h / semaine")
+            st.markdown("**Compétences :** " + (" · ".join(f"`{c}`" for c in b["competences"]) or "_aucune_"))
+            st.markdown("**Domaines d'intérêt :** " + (" · ".join(f"`{i}`" for i in b["interets"]) or "_aucun_"))
+            st.markdown("**Objectif :** " + (b["objectifs"] or "_non renseigné_"))
+            if not (b["competences"] or b["interets"] or b["objectifs"]):
+                st.warning("Profil vide : vous recevrez des formations d'initiation par défaut.")
 
     g, _, d = st.columns([1, 3, 1])
     if etape > 1 and g.button("← Précédent"):
@@ -161,7 +169,10 @@ def page_catalogue():
             fiche_formation(f)
             if st.session_state.role == "etudiant" and st.button("➕ Sélectionner", key=f"sel{f['id']}"):
                 c, corps = appel("post", "/selections", json={"formation_id": f["id"]})
-                st.success("Formation ajoutée à vos sélections") if c == 201 else afficher_erreur(corps)
+                if c == 201:
+                    st.success("Formation ajoutée à vos sélections")
+                else:
+                    afficher_erreur(corps)
 
 
 # ---------------- Recommandations ----------------
@@ -198,10 +209,16 @@ def afficher_reco(reco: dict, interactif: bool = True):
                 for col, (typ, libelle) in zip((k1, k2, k3), [("utile", "👍 Utile"), ("non_pertinent", "👎 Non pertinent"), ("deja_suivi", "✔ Déjà suivi")]):
                     if col.button(libelle, key=f"{typ}-{reco['id']}-{f['id']}"):
                         c, corps = appel("post", "/feedback", json={"recommandation_id": reco["id"], "formation_id": f["id"], "type": typ})
-                        st.toast("Merci, votre avis est enregistré") if c == 201 else afficher_erreur(corps)
+                        if c == 201:
+                            st.toast("Merci, votre avis est enregistré")
+                        else:
+                            afficher_erreur(corps)
                 if k4.button("➕ Sélectionner", key=f"sel-{reco['id']}-{f['id']}"):
                     c, corps = appel("post", "/selections", json={"formation_id": f["id"]})
-                    st.toast("Formation sélectionnée") if c == 201 else afficher_erreur(corps)
+                    if c == 201:
+                        st.toast("Formation sélectionnée")
+                    else:
+                        afficher_erreur(corps)
 
 
 def page_recommandations():
@@ -306,14 +323,24 @@ def page_statistiques():
     m[4].metric("Appels API", s["appels_api"], f"{s['erreurs_api']} erreurs", delta_color="off")
     g, d = st.columns(2)
     fb = pd.DataFrame({"Avis": ["Utile", "Non pertinent", "Déjà suivi"], "Nombre": list(s["feedbacks"].values())})
-    g.plotly_chart(px.bar(fb, x="Avis", y="Nombre", title="Retours des étudiants"), width="stretch")
+    if fb["Nombre"].sum() == 0:
+        g.markdown("**Retours des étudiants**")
+        g.info("Aucun avis pour le moment : les étudiants n'ont pas encore évalué de recommandation.")
+    else:
+        g.plotly_chart(px.bar(fb, x="Avis", y="Nombre", title="Retours des étudiants"), width="stretch")
     dom = pd.DataFrame(list(s["formations_par_domaine"].items()), columns=["Domaine", "Formations"]).sort_values("Formations")
     d.plotly_chart(px.bar(dom, x="Formations", y="Domaine", orientation="h", title="Catalogue par domaine"), width="stretch")
     g, d = st.columns(2)
     g.write("**Formations les plus recommandées**")
-    g.dataframe(pd.DataFrame(s["top_formations_recommandees"]), hide_index=True, width="stretch")
+    if s["top_formations_recommandees"]:
+        g.dataframe(pd.DataFrame(s["top_formations_recommandees"]), hide_index=True, width="stretch")
+    else:
+        g.caption("Aucune recommandation générée.")
     d.write("**Formations les plus sélectionnées**")
-    d.dataframe(pd.DataFrame(s["top_formations_selectionnees"]), hide_index=True, width="stretch")
+    if s["top_formations_selectionnees"]:
+        d.dataframe(pd.DataFrame(s["top_formations_selectionnees"]), hide_index=True, width="stretch")
+    else:
+        d.caption("Aucune formation sélectionnée.")
 
 
 # ---------------- Administration ----------------
@@ -331,7 +358,10 @@ def page_admin():
                 actif = c.checkbox("Actif", True)
                 if st.form_submit_button("Appliquer"):
                     code, rep = appel("patch", f"/admin/utilisateurs/{uid}", json={"role": role, "actif": actif})
-                    st.success("Utilisateur mis à jour") if code == 200 else afficher_erreur(rep)
+                    if code == 200:
+                        st.success("Utilisateur mis à jour")
+                    else:
+                        afficher_erreur(rep)
         with st.form("creer"):
             st.write("**Créer un compte**")
             a, b, c = st.columns(3)
@@ -340,7 +370,10 @@ def page_admin():
             role = c.selectbox("Rôle ", ["gestionnaire", "admin", "etudiant"])
             if st.form_submit_button("Créer"):
                 code, rep = appel("post", "/admin/utilisateurs", json={"email": email, "password": mdp, "role": role})
-                st.success("Compte créé") if code == 201 else afficher_erreur(rep)
+                if code == 201:
+                    st.success("Compte créé")
+                else:
+                    afficher_erreur(rep)
     with t2:
         code, logs = appel("get", "/admin/journaux", params={"limite": 200})
         if code == 200:

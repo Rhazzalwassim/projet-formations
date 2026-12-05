@@ -1,0 +1,75 @@
+@startuml cas_utilisation
+left to right direction
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam usecase {
+  BackgroundColor #F5F9FF
+  BorderColor #4A6FA5
+}
+
+actor "Étudiant" as E
+
+rectangle "Système de recommandation de formations" {
+
+  rectangle "Espace étudiant" as Z1 #FAFCFF {
+    usecase "S'inscrire" as UC0
+    usecase "Créer / modifier\nson profil apprenant" as UC2
+    usecase "Générer des\nrecommandations" as UC4
+    usecase "Consulter les explications\n(compétences communes,\nprérequis manquants)" as UC5
+    usecase "Donner un feedback\n(utile / non pertinent / déjà suivi)" as UC6
+    usecase "Sélectionner une formation" as UC7
+    usecase "Consulter l'historique" as UC8
+  }
+
+  rectangle "Fonctions partagées" as Z2 #FAFCFF {
+    usecase "S'authentifier (JWT)" as UC1
+    usecase "Consulter le catalogue\n(filtres, recherche)" as UC3
+    usecase "Consulter les statistiques" as UC12
+    usecase "Ajouter / modifier /\nsupprimer une formation" as UC9
+  }
+
+  rectangle "Gestion et administration" as Z3 #FAFCFF {
+    usecase "Importer un catalogue CSV" as UC10
+    usecase "Contrôler la qualité\ndes données" as UC11
+    usecase "Gérer les comptes\net les rôles" as UC13
+    usecase "Consulter les journaux" as UC14
+  }
+}
+
+actor "Gestionnaire\nde catalogue" as G
+actor "Administrateur" as A
+
+' --- Étudiant (gauche) ---
+E -- UC0
+E -- UC2
+E -- UC4
+E -- UC7
+E -- UC8
+E -- UC1
+E -- UC3
+
+' --- Gestionnaire (droite) ---
+UC1 -- G
+UC3 -- G
+UC9 -- G
+UC12 -- G
+UC10 -- G
+
+' --- Administrateur (droite) ---
+UC1 -- A
+UC9 -- A
+UC12 -- A
+UC13 -- A
+UC14 -- A
+UC10 -- A
+UC3 -- A
+
+' --- Relations entre cas (courtes, dans la même zone) ---
+UC4 .up.> UC2 : <<include>>\n(profil requis)
+UC5 .up.> UC4 : <<extend>>
+UC6 .up.> UC4 : <<extend>>
+UC10 ..> UC11 : <<include>>
+
+note "Tous les cas, sauf « S'inscrire »,\nexigent une authentification (jeton JWT)." as N1
+N1 .. UC1
+@enduml

@@ -1,0 +1,56 @@
+@startuml architecture
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam linetype ortho
+skinparam packageTitleAlignment left
+
+package "Couche présentation" #E8F0FE {
+  [Interface Streamlit\n(streamlit_app.py)] as UI
+}
+
+package "Couche API (FastAPI)" #E8F5E9 {
+  [Middleware de\njournalisation] as LOG
+  [Limitation de débit\n(slowapi)] as RL
+  [Sécurité JWT + rôles\n(core/security.py)] as SEC
+  [Validation Pydantic\n(schemas)] as VAL
+  [Routers REST\nauth · profils · formations\nrecommandations · feedback\nstatistiques · admin] as ROUT
+}
+
+package "Couche métier / service intelligent" #FFF8E1 {
+  [Moteur de recommandation\nTF-IDF + cosinus + règles + feedback\n(services/recommender.py)] as RECO
+  [Import et contrôle CSV\n(services/catalogue.py)] as CSV
+  [Évaluation hors ligne\nprécision@k, nDCG\n(services/evaluation.py)] as EVAL
+}
+
+package "Couche données" #F3E5F5 {
+  [ORM SQLAlchemy\n(models)] as ORM
+  database "SQLite\nformations.db" as DB
+  file "catalogue_demo.csv\nverite_terrain.json" as DATA
+  file ".env\n(secrets non versionnés)" as ENV
+}
+
+' Flux d'une requête (gauche → droite dans l'API)
+UI -down-> LOG : HTTP/JSON + Bearer JWT
+LOG -right-> RL
+RL -right-> SEC
+SEC -right-> VAL
+VAL -right-> ROUT
+
+' Descente vers la couche métier
+ROUT -down-> RECO
+ROUT -down-> CSV
+
+' Descente vers les données
+RECO -down-> ORM
+CSV -down-> ORM
+ORM -right-> DB
+EVAL -down-> DATA
+
+note bottom of ENV
+  Lu au démarrage par config.py :
+  SECRET_KEY (JWT), DATABASE_URL,
+  quota de recommandations.
+  Les routers accèdent aussi
+  directement à l'ORM (CRUD).
+end note
+@enduml

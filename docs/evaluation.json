@@ -7,7 +7,7 @@
       "precision@5": 0.75,
       "rappel@5": 0.75,
       "ndcg@5": 0.783,
-      "temps_moyen_ms": 4.3
+      "temps_moyen_ms": 15.9
     },
     "details": [
       {
