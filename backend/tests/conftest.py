@@ -1,13 +1,16 @@
 """Configuration des tests : base SQLite dédiée, recréée pour chaque test."""
 import os
+import tempfile
 import uuid
 from pathlib import Path
 
 # Doit être défini AVANT d'importer l'application
-BASE_TEST = Path(__file__).resolve().parent / "test.db"
+# (base temporaire propre à chaque exécution : plusieurs fichiers de tests peuvent tourner en parallèle)
+BASE_TEST = Path(tempfile.mkdtemp(prefix="tests-formations-")) / "test.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{BASE_TEST.as_posix()}"
 os.environ["RATE_LIMIT_RECO"] = "5/minute"
-os.environ["SECRET_KEY"] = "cle_de_test"
+os.environ["SECRET_KEY"] = "cle_de_test_uniquement_0123456789abcdef"
+os.environ["MOTEUR"] = "tfidf"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
@@ -56,7 +59,7 @@ def creer_compte(role: str = "etudiant") -> str:
 def entetes(client: TestClient, email: str) -> dict:
     r = client.post("/api/v1/auth/login", data={"username": email, "password": MDP})
     assert r.status_code == 200, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+    return {"Authorization": f"Bearer {r.json()['data']['access_token']}"}
 
 
 @pytest.fixture

@@ -26,8 +26,9 @@ def verifier_mot_de_passe(mot_de_passe: str, hash_: str) -> bool:
 
 
 def creer_jeton(utilisateur: Utilisateur) -> str:
-    expiration = datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    donnees = {"sub": str(utilisateur.id), "role": utilisateur.role, "exp": expiration}
+    emission = datetime.now(timezone.utc)
+    expiration = emission + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    donnees = {"sub": str(utilisateur.id), "role": utilisateur.role, "iat": emission, "exp": expiration}
     return jwt.encode(donnees, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
@@ -49,6 +50,9 @@ def utilisateur_courant(jeton: str = Depends(oauth2_scheme), db: Session = Depen
         raise erreur
     utilisateur = db.get(Utilisateur, int(donnees["sub"]))
     if utilisateur is None or not utilisateur.actif:
+        raise erreur
+    # SQLite peut réattribuer l'identifiant d'un compte supprimé : un jeton plus ancien que le compte est refusé
+    if donnees.get("iat", 0) < int(utilisateur.cree_le.replace(tzinfo=timezone.utc).timestamp()):
         raise erreur
     return utilisateur
 

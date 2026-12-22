@@ -1,22 +1,21 @@
 """Point d'entrée de l'API : uvicorn app.main:app --reload --port 8000"""
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
-from fastapi.exceptions import RequestValidationError
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from slowapi.errors import RateLimitExceeded
-from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.core.logging import middleware_journal
+from app.core.logging import middleware_journal, purger_journaux
 from app.database import init_db
+from app.erreurs import installer_gestionnaires
 from app.limiter import limiter
 from app.routers import admin, auth, formations, profils, recommandations
+from app.schemas import Reponse, ReponseErreur, ok
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    purger_journaux()
     yield
 
 
@@ -28,6 +27,8 @@ app = FastAPI(
     ),
     version="1.0.0",
     lifespan=lifespan,
+    responses={"4XX": {"model": ReponseErreur, "description": "Erreur de la requête"},
+               "5XX": {"model": ReponseErreur, "description": "Erreur du service"}},
 )
 
 app.state.limiter = limiter
@@ -35,33 +36,17 @@ app.middleware("http")(middleware_journal)
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:8501"], allow_methods=["*"], allow_headers=["*"])
 
 
-# ---------- Erreurs JSON structurées ----------
-@app.exception_handler(StarletteHTTPException)
-async def erreur_http(_: Request, exc: StarletteHTTPException):
-    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail, "code": exc.status_code},
-                        headers=getattr(exc, "headers", None))
-
-
-@app.exception_handler(RequestValidationError)
-async def erreur_validation(_: Request, exc: RequestValidationError):
-    erreurs = [{"champ": ".".join(str(x) for x in e["loc"] if x != "body"), "message": e["msg"]} for e in exc.errors()]
-    return JSONResponse(status_code=422, content={"detail": "Données invalides", "code": 422, "erreurs": erreurs})
-
-
-@app.exception_handler(RateLimitExceeded)
-async def erreur_quota(_: Request, exc: RateLimitExceeded):
-    return JSONResponse(status_code=429, content={"detail": f"Trop de requêtes : limite {exc.detail}", "code": 429})
-
+installer_gestionnaires(app)
 
 for module in (auth, profils, formations, recommandations, admin):
     app.include_router(module.router)
 
 
-@app.get("/", tags=["Santé"])
+@app.get("/", tags=["Santé"], response_model=Reponse[dict])
 def racine():
-    return {"service": "recommandation-formations", "version": "1.0.0", "documentation": "/docs"}
+    return ok({"service": "recommandation-formations", "version": "1.0.0", "documentation": "/docs"})
 
 
-@app.get("/health", tags=["Santé"])
+@app.get("/health", tags=["Santé"], response_model=Reponse[dict])
 def sante():
-    return {"statut": "ok"}
+    return ok({"statut": "ok"}, "Service disponible")

@@ -13,11 +13,14 @@ package "Couche API (FastAPI)" #E8F5E9 {
   [Limitation de débit\n(slowapi)] as RL
   [Sécurité JWT + rôles\n(core/security.py)] as SEC
   [Validation Pydantic\n(schemas)] as VAL
-  [Routers REST\nauth · profils · formations\nrecommandations · feedback\nstatistiques · admin] as ROUT
+  [Routers REST\nauth · profils · formations\nrecommandations · feedback\nparcours · statistiques · admin] as ROUT
 }
 
 package "Couche métier / service intelligent" #FFF8E1 {
   [Moteur de recommandation\nTF-IDF + cosinus + règles + feedback\n(services/recommender.py)] as RECO
+  [Filtrage collaboratif\n(services/collaboratif.py)] as COLLAB
+  [Parcours de formation\ntri topologique des prérequis\n(services/parcours.py)] as PARC
+  [Paramètres\nseuil · quota · poids\n(services/parametres.py)] as PARAM
   [Import et contrôle CSV\n(services/catalogue.py)] as CSV
   [Évaluation hors ligne\nprécision@k, nDCG\n(services/evaluation.py)] as EVAL
 }
@@ -38,10 +41,17 @@ VAL -right-> ROUT
 
 ' Descente vers la couche métier
 ROUT -down-> RECO
+ROUT -down-> COLLAB
+ROUT -down-> PARC
+ROUT -down-> PARAM
 ROUT -down-> CSV
+COLLAB -right-> RECO : affinités
+PARAM -right-> RECO : poids, seuil
+PARC -right-> RECO : scores
 
 ' Descente vers les données
-RECO -down-> ORM
+ROUT -down-> ORM
+PARAM -down-> ORM
 CSV -down-> ORM
 ORM -right-> DB
 EVAL -down-> DATA
@@ -49,7 +59,7 @@ EVAL -down-> DATA
 note bottom of ENV
   Lu au démarrage par config.py :
   SECRET_KEY (JWT), DATABASE_URL,
-  quota de recommandations.
+  quotas, conservation des journaux.
   Les routers accèdent aussi
   directement à l'ORM (CRUD).
 end note

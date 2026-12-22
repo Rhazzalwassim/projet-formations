@@ -13,15 +13,15 @@ CSV_OK = (
 
 
 def test_filtres_et_pagination(client, catalogue, etudiant):
-    r = client.get("/api/v1/formations?taille=10&page=1", headers=etudiant).json()
+    r = client.get("/api/v1/formations?taille=10&page=1", headers=etudiant).json()["data"]
     assert r["total"] == 46 and len(r["items"]) == 10
-    r = client.get("/api/v1/formations?domaine=cloud", headers=etudiant).json()
+    r = client.get("/api/v1/formations?domaine=cloud", headers=etudiant).json()["data"]
     assert r["total"] > 0 and all(f["domaine"] == "cloud" for f in r["items"])
-    r = client.get("/api/v1/formations?niveau=avance&duree_max=40", headers=etudiant).json()
+    r = client.get("/api/v1/formations?niveau=avance&duree_max=40", headers=etudiant).json()["data"]
     assert all(f["niveau"] == "avance" and f["duree_heures"] <= 40 for f in r["items"])
-    r = client.get("/api/v1/formations?modalite=presentiel", headers=etudiant).json()
+    r = client.get("/api/v1/formations?modalite=presentiel", headers=etudiant).json()["data"]
     assert all(f["modalite"] == "presentiel" for f in r["items"])
-    r = client.get("/api/v1/formations?q=python", headers=etudiant).json()
+    r = client.get("/api/v1/formations?q=python", headers=etudiant).json()["data"]
     assert r["total"] >= 2
 
 
@@ -33,16 +33,16 @@ def test_filtres_invalides(client, catalogue, etudiant):
 
 def test_formation_inexistante(client, etudiant):
     r = client.get("/api/v1/formations/12345", headers=etudiant)
-    assert r.status_code == 404 and r.json()["code"] == 404
+    assert r.status_code == 404 and r.json()["error"]["code"] == "NOT_FOUND"
 
 
 def test_crud_gestionnaire(client, gestionnaire, etudiant):
     r = client.post("/api/v1/formations", headers=gestionnaire, json=FORMATION)
-    assert r.status_code == 201 and r.json()["domaine"] == "genie logiciel"
-    fid = r.json()["id"]
+    assert r.status_code == 201 and r.json()["data"]["domaine"] == "genie logiciel"
+    fid = r.json()["data"]["id"]
     assert client.post("/api/v1/formations", headers=gestionnaire, json=FORMATION).status_code == 409
     r = client.put(f"/api/v1/formations/{fid}", headers=gestionnaire, json={**FORMATION, "duree_heures": 20})
-    assert r.json()["duree_heures"] == 20
+    assert r.json()["data"]["duree_heures"] == 20
     assert client.delete(f"/api/v1/formations/{fid}", headers=gestionnaire).status_code == 204
     assert client.get(f"/api/v1/formations/{fid}", headers=etudiant).status_code == 404
 
@@ -56,7 +56,7 @@ def test_formation_invalide(client, gestionnaire):
 def test_import_csv_rapport_qualite(client, gestionnaire):
     r = client.post("/api/v1/formations/import", headers=gestionnaire, files={"fichier": ("cat.csv", CSV_OK, "text/csv")})
     assert r.status_code == 200
-    rapport = r.json()
+    rapport = r.json()["data"]
     assert rapport["lignes_lues"] == 4 and rapport["importees"] == 1 and rapport["rejetees"] == 3
     assert {e["ligne"] for e in rapport["erreurs"]} == {3, 4, 5}
 
@@ -64,7 +64,7 @@ def test_import_csv_rapport_qualite(client, gestionnaire):
 def test_import_csv_point_virgule(client, gestionnaire):
     contenu = "titre;description;prerequis;competences;niveau;duree_heures;domaine;modalite\nCours Z;Description du cours Z;;git;debutant;5;devops;en_ligne\n"
     r = client.post("/api/v1/formations/import", headers=gestionnaire, files={"fichier": ("c.csv", contenu.encode(), "text/csv")})
-    assert r.json()["importees"] == 1
+    assert r.json()["data"]["importees"] == 1
 
 
 def test_import_csv_erreurs(client, gestionnaire, etudiant):
@@ -81,9 +81,9 @@ def test_selections(client, catalogue, etudiant):
     assert client.post("/api/v1/selections", headers=etudiant, json={"formation_id": 1}).status_code == 201
     assert client.post("/api/v1/selections", headers=etudiant, json={"formation_id": 1}).status_code == 409
     assert client.post("/api/v1/selections", headers=etudiant, json={"formation_id": 9999}).status_code == 404
-    assert len(client.get("/api/v1/selections", headers=etudiant).json()) == 1
+    assert len(client.get("/api/v1/selections", headers=etudiant).json()["data"]) == 1
 
 
 def test_statistiques(client, catalogue, gestionnaire):
     r = client.get("/api/v1/statistiques", headers=gestionnaire)
-    assert r.status_code == 200 and r.json()["formations_actives"] == 46
+    assert r.status_code == 200 and r.json()["data"]["formations_actives"] == 46

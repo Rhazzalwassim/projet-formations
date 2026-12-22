@@ -19,6 +19,8 @@ rectangle "Système de recommandation de formations" {
     usecase "Donner un feedback\n(utile / non pertinent / déjà suivi)" as UC6
     usecase "Sélectionner une formation" as UC7
     usecase "Consulter l'historique" as UC8
+    usecase "Construire un parcours\n(cours ordonnés par prérequis)" as UC15
+    usecase "Consulter / annuler\nses avis" as UC16
   }
 
   rectangle "Fonctions partagées" as Z2 #FAFCFF {
@@ -33,6 +35,8 @@ rectangle "Système de recommandation de formations" {
     usecase "Contrôler la qualité\ndes données" as UC11
     usecase "Gérer les comptes\net les rôles" as UC13
     usecase "Consulter les journaux" as UC14
+    usecase "Supprimer un compte\net ses données" as UC17
+    usecase "Régler les paramètres\n(seuil, quota, poids)" as UC18
   }
 }
 
@@ -45,6 +49,8 @@ E -- UC2
 E -- UC4
 E -- UC7
 E -- UC8
+E -- UC15
+E -- UC16
 E -- UC1
 E -- UC3
 
@@ -56,16 +62,16 @@ UC12 -- G
 UC10 -- G
 
 ' --- Administrateur (droite) ---
-UC1 -- A
-UC9 -- A
-UC12 -- A
+' L'administrateur a aussi tous les droits du gestionnaire
+G <|-- A
 UC13 -- A
 UC14 -- A
-UC10 -- A
-UC3 -- A
+UC17 -- A
+UC18 -- A
 
 ' --- Relations entre cas (courtes, dans la même zone) ---
 UC4 .up.> UC2 : <<include>>\n(profil requis)
+UC15 .up.> UC2 : <<include>>
 UC5 .up.> UC4 : <<extend>>
 UC6 .up.> UC4 : <<extend>>
 UC10 ..> UC11 : <<include>>

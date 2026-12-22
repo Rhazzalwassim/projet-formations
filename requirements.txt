@@ -12,6 +12,7 @@ pandas>=2.2
 numpy>=1.26
 streamlit>=1.46
 requests>=2.31
+python-dotenv>=1.0
 plotly>=5.20
 pytest>=8.0
 pytest-cov>=5.0

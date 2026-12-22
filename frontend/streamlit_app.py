@@ -1,13 +1,16 @@
 """Interface Streamlit : streamlit run streamlit_app.py
 L'interface passe uniquement par l'API (jamais d'accès direct à la base)."""
 import os
+from pathlib import Path
 
 import pandas as pd
 import plotly.express as px
 import requests
 import streamlit as st
+from dotenv import dotenv_values
 
-API = os.getenv("API_URL", "http://localhost:8000/api/v1")
+# 127.0.0.1 et non « localhost » : Windows essaie d'abord IPv6 et perd environ 2 s à chaque appel
+API = os.getenv("API_URL", "http://127.0.0.1:8000/api/v1")
 NIVEAUX = {"debutant": "Débutant", "intermediaire": "Intermédiaire", "avance": "Avancé"}
 MODALITES = {"en_ligne": "En ligne", "presentiel": "Présentiel", "hybride": "Hybride"}
 
@@ -32,14 +35,17 @@ def appel(methode: str, chemin: str, **kwargs):
         corps = r.json() if r.content else None
     except ValueError:
         corps = None
+    # Réponse réussie : {"success", "data", "message"} → on ne garde que les données
+    if r.ok and isinstance(corps, dict) and "data" in corps:
+        corps = corps["data"]
     return r.status_code, corps
 
 
 def afficher_erreur(corps):
-    if isinstance(corps, dict):
-        st.error(corps.get("detail", "Erreur"))
-        for e in corps.get("erreurs", []):
-            st.caption(f"• {e['champ']} : {e['message']}")
+    if isinstance(corps, dict) and "error" in corps:
+        st.error(corps["error"]["message"])
+        for e in corps["error"]["details"]:
+            st.caption(f"• {e['champ']} : {e['message']}" if e["champ"] else f"• {e['message']}")
     else:
         st.error("Erreur inattendue")
 
@@ -51,6 +57,14 @@ def domaines(_jeton):
 
 
 # ---------------- Connexion ----------------
+def comptes_demo() -> list[tuple[str, str | None]]:
+    """Comptes fictifs rappelés à l'écran pour la présentation ; mots de passe lus dans .env, jamais dans le code."""
+    env = dotenv_values(Path(__file__).resolve().parents[1] / ".env", encoding="utf-8-sig")
+    return [("etudiant1@demo.ma", env.get("MDP_DEMO_ETUDIANT")),
+            ("gestionnaire@demo.ma", env.get("MDP_DEMO_GESTIONNAIRE")),
+            ("admin@demo.ma", env.get("MDP_DEMO_ADMIN"))]
+
+
 def page_connexion():
     st.title("🎓 Recommandation intelligente de formations")
     st.write("Construisez votre profil et découvrez les formations adaptées à vos compétences et à vos objectifs.")
@@ -66,7 +80,8 @@ def page_connexion():
                 st.session_state.email = email
                 st.rerun()
             afficher_erreur(corps)
-        st.caption("Comptes de démo : etudiant1@demo.ma / Etudiant1234! · gestionnaire@demo.ma / Gestion1234! · admin@demo.ma / Admin1234!")
+        for email_demo, mdp_demo in comptes_demo():
+            st.caption(f"Démo : `{email_demo}`" + (f" / `{mdp_demo}`" if mdp_demo else ""))
     with onglet_ins, st.form("inscription"):
         nom = st.text_input("Nom")
         email = st.text_input("E-mail ")
@@ -244,16 +259,24 @@ def page_recommandations():
 def page_historique():
     st.header("🕘 Historique")
     code, recos = appel("get", "/recommandations")
-    t1, t2 = st.tabs(["Recommandations", "Formations sélectionnées"])
+    t1, t2, t3 = st.tabs(["Recommandations", "Formations sélectionnées", "Formations suivies et avis"])
     with t1:
         if not recos:
             st.info("Aucune recommandation pour le moment.")
-        for r in recos or []:
-            etat = "consultée" if r["consultee"] else "nouvelle"
-            with st.expander(f"#{r['id']} · {r['cree_le'][:16].replace('T', ' ')} · {r['nb_items']} formation(s) · {etat}"):
-                c, detail = appel("get", f"/recommandations/{r['id']}")
+        else:
+            # Le détail n'est chargé (et marqué « consulté ») que pour la recommandation choisie
+            libelles = {r["id"]: f"#{r['id']} · {r['cree_le'][:16].replace('T', ' ')} · {r['nb_items']} formation(s)" for r in recos}
+            choix = st.selectbox("Recommandation à consulter", list(libelles), index=None,
+                                 format_func=lambda i: libelles.get(i, str(i)), placeholder="Choisissez une recommandation")
+            if choix:
+                c, detail = appel("get", f"/recommandations/{choix}")
                 if c == 200:
                     afficher_reco(detail, interactif=False)
+                else:
+                    afficher_erreur(detail)
+            st.dataframe(pd.DataFrame([{"N°": r["id"], "Date": r["cree_le"][:16].replace("T", " "), "Formations": r["nb_items"],
+                                        "État": "consultée" if r["consultee"] or r["id"] == choix else "nouvelle"} for r in recos]),
+                         hide_index=True, width="stretch")
     with t2:
         code, sels = appel("get", "/selections")
         if sels:
@@ -262,12 +285,143 @@ def page_historique():
                          hide_index=True, width="stretch")
         else:
             st.info("Aucune formation sélectionnée.")
+    with t3:
+        afficher_avis()
+
+
+def afficher_avis():
+    if message := st.session_state.pop("message_avis", None):
+        st.success(message)
+    code, avis = appel("get", "/feedback")
+    if code != 200:
+        return afficher_erreur(avis)
+    for typ, titre, vide in [
+        ("deja_suivi", "✔ Formations suivies", "Aucune formation marquée comme déjà suivie."),
+        ("utile", "👍 Jugées utiles", "Aucune formation jugée utile."),
+        ("non_pertinent", "👎 Jugées non pertinentes", "Aucune formation jugée non pertinente."),
+    ]:
+        st.subheader(titre)
+        lignes = [a for a in avis if a["type"] == typ]
+        if not lignes:
+            st.caption(vide)
+        for a in lignes:
+            f = a["formation"]
+            g, d = st.columns([5, 1])
+            g.markdown(f"**{f['titre']}**  \n{f['domaine'].capitalize()} · {f['duree_heures']} h · le {a['cree_le'][:10]}")
+            if d.button("Annuler", key=f"avis-{a['id']}"):
+                c, corps = appel("delete", f"/feedback/{a['id']}")
+                if c == 204:
+                    st.session_state.message_avis = f"Avis annulé : « {f['titre']} » est de nouveau classée normalement"
+                    st.rerun()
+                afficher_erreur(corps)
+
+
+# ---------------- Parcours ----------------
+def page_parcours():
+    st.header("🧭 Mon parcours de formation")
+    st.write("Les cours à suivre, dans l'ordre des prérequis, pour atteindre une formation visée.")
+    formations = {f["id"]: f["titre"] for f in toutes_les_formations()}
+    choix = st.selectbox("Formation visée", [0] + list(formations),
+                         format_func=lambda i: formations.get(i, "Choix automatique selon mon profil"))
+    if st.button("Construire mon parcours", type="primary"):
+        code, corps = appel("get", "/parcours", params={"formation_id": choix} if choix else {})
+        if code == 200:
+            st.session_state.parcours = corps
+        else:
+            st.session_state.pop("parcours", None)
+            afficher_erreur(corps)
+    if p := st.session_state.get("parcours"):
+        afficher_parcours(p)
+
+
+def afficher_parcours(p: dict):
+    a, b, c = st.columns(3)
+    a.metric("Formations", len(p["etapes"]))
+    b.metric("Durée totale", f"{p['duree_totale_heures']} h")
+    c.metric("À votre rythme", f"≈ {p['semaines_estimees']} semaines" if p["semaines_estimees"] else "—")
+    st.caption("ℹ️ " + p["avertissement"])
+    if p["prerequis_non_couverts"]:
+        st.warning("Prérequis qu'aucune formation du catalogue n'enseigne : " + ", ".join(p["prerequis_non_couverts"]))
+    if len(p["etapes"]) == 1:
+        st.success("Aucune préparation à ajouter : vous pouvez commencer directement cette formation.")
+    for e in p["etapes"]:
+        f = e["formation"]
+        with st.container(border=True):
+            st.subheader(f"{'🎯 ' if e['objectif'] else ''}Étape {e['ordre']} · {f['titre']}")
+            st.caption(f"{f['domaine'].capitalize()} · {NIVEAUX[f['niveau']]} · {f['duree_heures']} h · {MODALITES[f['modalite']]}")
+            if e["objectif"]:
+                st.markdown("**Formation visée**")
+            else:
+                st.markdown("**Vous apporte les prérequis :** " + ", ".join(e["prepare"]))
+            with st.expander("Fiche formation"):
+                fiche_formation(f)
 
 
 # ---------------- Gestion du catalogue ----------------
+def champs_formation(cle: str, f: dict | None = None) -> dict:
+    """Champs communs à l'ajout et à la modification ; renvoie le corps à envoyer à l'API."""
+    f = f or {}
+    titre = st.text_input("Titre", f.get("titre", ""), key=f"titre-{cle}")
+    description = st.text_area("Description", f.get("description", ""), key=f"desc-{cle}")
+    a, b = st.columns(2)
+    competences = a.text_input("Compétences visées (virgules)", ", ".join(f.get("competences", [])), key=f"comp-{cle}")
+    prerequis = b.text_input("Prérequis (virgules)", ", ".join(f.get("prerequis", [])), key=f"pre-{cle}")
+    c, d, e, g = st.columns(4)
+    niveau = c.selectbox("Niveau", list(NIVEAUX), list(NIVEAUX).index(f.get("niveau", "debutant")),
+                         format_func=NIVEAUX.get, key=f"niv-{cle}")
+    duree = d.number_input("Durée (h)", 1, 1000, f.get("duree_heures", 20), key=f"duree-{cle}")
+    domaine = e.text_input("Domaine", f.get("domaine", ""), key=f"dom-{cle}")
+    modalite = g.selectbox("Modalité", list(MODALITES), list(MODALITES).index(f.get("modalite", "en_ligne")),
+                           format_func=MODALITES.get, key=f"mod-{cle}")
+    return {"titre": titre, "description": description, "niveau": niveau, "duree_heures": int(duree),
+            "domaine": domaine, "modalite": modalite,
+            "competences": [x.strip() for x in competences.split(",") if x.strip()],
+            "prerequis": [x.strip() for x in prerequis.split(",") if x.strip()]}
+
+
+def toutes_les_formations() -> list[dict]:
+    formations, numero = [], 1
+    while True:
+        code, page = appel("get", "/formations", params={"taille": 100, "page": numero})
+        if code != 200:
+            afficher_erreur(page)
+            return formations
+        formations += page["items"]
+        if not page["items"] or len(formations) >= page["total"]:
+            return formations
+        numero += 1
+
+
+def modifier_formation():
+    formations = {f["id"]: f for f in toutes_les_formations()}
+    if not formations:
+        st.info("Le catalogue est vide.")
+        return
+    fid = st.selectbox("Formation à modifier", list(formations), format_func=lambda i: formations[i]["titre"])
+    with st.form(f"modif-{fid}"):
+        corps = champs_formation(f"modif-{fid}", formations[fid])
+        if st.form_submit_button("Enregistrer les modifications", type="primary"):
+            code, rep = appel("put", f"/formations/{fid}", json=corps)
+            if code == 200:
+                st.session_state.message_gestion = f"Formation « {rep['titre']} » mise à jour"
+                domaines.clear()
+                st.rerun()
+            afficher_erreur(rep)
+    confirme = st.checkbox("Je confirme le retrait de cette formation du catalogue", key=f"conf-{fid}")
+    if st.button("Supprimer la formation", disabled=not confirme):
+        code, rep = appel("delete", f"/formations/{fid}")
+        if code == 204:
+            st.session_state.message_gestion = f"Formation « {formations[fid]['titre']} » supprimée"
+            domaines.clear()
+            st.rerun()
+        afficher_erreur(rep)
+
+
 def page_gestion():
     st.header("🛠️ Gestion du catalogue")
-    t1, t2 = st.tabs(["Importer un CSV", "Ajouter une formation"])
+    if message := st.session_state.pop("message_gestion", None):
+        st.success(message)
+    t1, t2, t3 = st.tabs(["Importer un CSV", "Ajouter une formation", "Modifier ou supprimer"])
     with t1:
         st.write("Colonnes : `titre, description, prerequis, competences, niveau, duree_heures, domaine, modalite` — listes séparées par `|`.")
         fichier = st.file_uploader("Fichier CSV (UTF-8)", type=["csv"])
@@ -286,27 +440,16 @@ def page_gestion():
                 else:
                     afficher_erreur(rapport)
     with t2, st.form("ajout"):
-        titre = st.text_input("Titre")
-        description = st.text_area("Description")
-        a, b = st.columns(2)
-        competences = a.text_input("Compétences visées (virgules)")
-        prerequis = b.text_input("Prérequis (virgules)")
-        c, d, e, f = st.columns(4)
-        niveau = c.selectbox("Niveau", list(NIVEAUX), format_func=NIVEAUX.get)
-        duree = d.number_input("Durée (h)", 1, 1000, 20)
-        domaine = e.text_input("Domaine")
-        modalite = f.selectbox("Modalité", list(MODALITES), format_func=MODALITES.get)
+        corps = champs_formation("ajout")
         if st.form_submit_button("Ajouter", type="primary"):
-            corps = {"titre": titre, "description": description, "niveau": niveau, "duree_heures": int(duree),
-                     "domaine": domaine, "modalite": modalite,
-                     "competences": [x.strip() for x in competences.split(",") if x.strip()],
-                     "prerequis": [x.strip() for x in prerequis.split(",") if x.strip()]}
             code, rep = appel("post", "/formations", json=corps)
             if code == 201:
                 st.success(f"Formation « {rep['titre']} » ajoutée")
                 domaines.clear()
             else:
                 afficher_erreur(rep)
+    with t3:
+        modifier_formation()
 
 
 # ---------------- Tableau de bord ----------------
@@ -344,9 +487,49 @@ def page_statistiques():
 
 
 # ---------------- Administration ----------------
+def formulaire_parametres():
+    code, p = appel("get", "/admin/parametres")
+    if code != 200:
+        return afficher_erreur(p)
+    with st.form("parametres"):
+        a, b = st.columns(2)
+        corps = {
+            "seuil_similarite": a.number_input("Seuil de similarité", 0.0, 1.0, p["seuil_similarite"], 0.01,
+                                               help="En dessous, une formation hors des intérêts n'est pas recommandée."),
+            "quota_recommandations_par_minute": b.number_input(
+                "Recommandations par minute et par étudiant", 1, 1000, p["quota_recommandations_par_minute"]),
+        }
+        st.write("**Poids du score** : les quatre premiers doivent totaliser 1")
+        libelles = {"similarite": "Similarité", "niveau": "Niveau", "prerequis": "Prérequis", "domaine": "Domaine",
+                    "duree": "Pénalité de durée", "collaboratif": "Étudiants proches"}
+        for col, (cle, libelle) in zip(st.columns(6), libelles.items()):
+            corps[f"poids_{cle}"] = col.number_input(libelle, 0.0, 1.0, p[f"poids_{cle}"], 0.05)
+        if st.form_submit_button("Enregistrer les paramètres", type="primary"):
+            code, rep = appel("put", "/admin/parametres", json=corps)
+            if code == 200:
+                st.success("Paramètres enregistrés : ils s'appliquent dès la prochaine recommandation")
+            else:
+                afficher_erreur(rep)
+
+
+def supprimer_compte(users: list[dict]):
+    st.write("**Supprimer un compte et toutes ses données**")
+    emails = {u["id"]: u["email"] for u in users}
+    uid = st.selectbox("Compte à supprimer", list(emails), format_func=emails.get)
+    confirme = st.checkbox("Je confirme la suppression définitive", key=f"suppr-{uid}")
+    if st.button("Supprimer le compte", disabled=not confirme):
+        code, rep = appel("delete", f"/admin/utilisateurs/{uid}")
+        if code == 204:
+            st.session_state.message_admin = f"Compte {emails[uid]} supprimé"
+            st.rerun()
+        afficher_erreur(rep)
+
+
 def page_admin():
     st.header("🔐 Administration")
-    t1, t2 = st.tabs(["Utilisateurs", "Journaux"])
+    if message := st.session_state.pop("message_admin", None):
+        st.success(message)
+    t1, t2, t3 = st.tabs(["Utilisateurs", "Journaux", "Paramètres"])
     with t1:
         code, users = appel("get", "/admin/utilisateurs")
         if code == 200:
@@ -374,10 +557,14 @@ def page_admin():
                     st.success("Compte créé")
                 else:
                     afficher_erreur(rep)
+        if users and "error" not in users:
+            supprimer_compte(users)
     with t2:
         code, logs = appel("get", "/admin/journaux", params={"limite": 200})
         if code == 200:
             st.dataframe(pd.DataFrame(logs), hide_index=True, width="stretch")
+    with t3:
+        formulaire_parametres()
 
 
 # ---------------- Navigation ----------------
@@ -386,6 +573,7 @@ if not st.session_state.get("jeton"):
 else:
     role = st.session_state.role
     pages = {"etudiant": {"Mon profil": page_profil, "Mes recommandations": page_recommandations,
+                          "Mon parcours": page_parcours,
                           "Catalogue": page_catalogue, "Historique": page_historique},
              "gestionnaire": {"Catalogue": page_catalogue, "Gestion du catalogue": page_gestion, "Tableau de bord": page_statistiques},
              "admin": {"Tableau de bord": page_statistiques, "Administration": page_admin,

@@ -92,6 +92,8 @@ class Feedback(Base):
     type: Mapped[str] = mapped_column(String(20))  # utile | non_pertinent | deja_suivi
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=maintenant, onupdate=maintenant)
 
+    formation: Mapped[Formation] = relationship()
+
 
 class Selection(Base):
     __tablename__ = "selections"
@@ -102,6 +104,12 @@ class Selection(Base):
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=maintenant)
 
     formation: Mapped[Formation] = relationship()
+
+
+class Parametre(Base):
+    __tablename__ = "parametres"
+    cle: Mapped[str] = mapped_column(String(60), primary_key=True)
+    valeur: Mapped[float] = mapped_column(Float)
 
 
 class Journal(Base):

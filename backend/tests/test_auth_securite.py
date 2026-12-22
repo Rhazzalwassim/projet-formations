@@ -5,10 +5,10 @@ from tests.conftest import PROFIL_DATA, creer_compte, entetes
 def test_inscription_et_connexion(client):
     r = client.post("/api/v1/auth/register", json={"email": "Nouveau@Test.ma", "password": "Secret123!"})
     assert r.status_code == 201
-    assert r.json()["role"] == "etudiant"  # l'inscription publique ne crée que des étudiants
-    assert "mot_de_passe_hash" not in r.json()
+    assert r.json()["data"]["role"] == "etudiant"  # l'inscription publique ne crée que des étudiants
+    assert "mot_de_passe_hash" not in r.json()["data"]
     r = client.post("/api/v1/auth/login", data={"username": "nouveau@test.ma", "password": "Secret123!"})
-    assert r.status_code == 200 and r.json()["token_type"] == "bearer"
+    assert r.status_code == 200 and r.json()["data"]["token_type"] == "bearer"
 
 
 def test_inscription_doublon_et_invalide(client):
@@ -48,7 +48,7 @@ def test_etudiant_ne_gere_pas_le_catalogue(client, etudiant):
 def test_isolation_profils(client):
     a = entetes(client, creer_compte())
     b = entetes(client, creer_compte())
-    profil_a = client.post("/api/v1/profils", headers=a, json=PROFIL_DATA).json()
+    profil_a = client.post("/api/v1/profils", headers=a, json=PROFIL_DATA).json()["data"]
     assert client.get(f"/api/v1/profils/{profil_a['id']}", headers=a).status_code == 200
     assert client.get(f"/api/v1/profils/{profil_a['id']}", headers=b).status_code == 403
 
@@ -57,9 +57,9 @@ def test_isolation_recommandations(client, catalogue):
     a = entetes(client, creer_compte())
     b = entetes(client, creer_compte())
     client.post("/api/v1/profils", headers=a, json=PROFIL_DATA)
-    reco = client.post("/api/v1/recommandations", headers=a, json={"k": 3}).json()
+    reco = client.post("/api/v1/recommandations", headers=a, json={"k": 3}).json()["data"]
     assert client.get(f"/api/v1/recommandations/{reco['id']}", headers=b).status_code == 403
-    assert client.get("/api/v1/recommandations", headers=b).json() == []
+    assert client.get("/api/v1/recommandations", headers=b).json()["data"] == []
     item = reco["items"][0]
     r = client.post("/api/v1/feedback", headers=b,
                     json={"recommandation_id": reco["id"], "formation_id": item["formation"]["id"], "type": "utile"})
@@ -75,7 +75,7 @@ def test_quota_recommandations(client, catalogue, etudiant):
 
 def test_journalisation_sans_secret(client, admin):
     client.post("/api/v1/auth/login", data={"username": "x@test.ma", "password": "SecretTresPrive"})
-    journaux = client.get("/api/v1/admin/journaux", headers=admin).json()
+    journaux = client.get("/api/v1/admin/journaux", headers=admin).json()["data"]
     assert any(j["endpoint"] == "/api/v1/auth/login" and j["code_http"] == 401 for j in journaux)
     assert "SecretTresPrive" not in str(journaux)
 
@@ -84,7 +84,7 @@ def test_admin_gere_les_roles(client, admin):
     r = client.post("/api/v1/admin/utilisateurs", headers=admin,
                     json={"email": "gest@test.ma", "password": "Secret123!", "role": "gestionnaire"})
     assert r.status_code == 201
-    uid = r.json()["id"]
+    uid = r.json()["data"]["id"]
     r = client.patch(f"/api/v1/admin/utilisateurs/{uid}", headers=admin, json={"actif": False})
-    assert r.json()["actif"] is False
+    assert r.json()["data"]["actif"] is False
     assert client.post("/api/v1/auth/login", data={"username": "gest@test.ma", "password": "Secret123!"}).status_code == 403

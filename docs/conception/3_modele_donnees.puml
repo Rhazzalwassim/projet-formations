@@ -95,6 +95,12 @@ entity "Journal" as J {
   date : datetime
 }
 
+entity "Parametre" as PA {
+  * cle : string <<PK>>
+  --
+  * valeur : float
+}
+
 U ||--o| P : possède
 U ||--o{ R : reçoit
 R ||--|{ RI : contient

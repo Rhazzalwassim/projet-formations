@@ -44,9 +44,21 @@ def lire_csv(contenu: bytes) -> list[dict]:
     return list(lecteur)
 
 
+def enregistrer(db: Session, donnees: FormationIn, ancienne: Formation | None) -> Formation:
+    """Ajoute une formation, ou réactive celle de même titre qui avait été supprimée."""
+    if ancienne is None:
+        formation = Formation(**donnees.model_dump())
+        db.add(formation)
+        return formation
+    for cle, valeur in donnees.model_dump().items():
+        setattr(ancienne, cle, valeur)
+    ancienne.active = True
+    return ancienne
+
+
 def importer_formations(db: Session, contenu: bytes) -> dict:
     lignes = lire_csv(contenu)
-    titres_existants = {t.lower() for (t,) in db.query(Formation.titre).all()}
+    existantes = {f.titre.lower(): f for f in db.query(Formation).all()}
     titres_fichier: set[str] = set()
     erreurs, importees = [], 0
 
@@ -62,7 +74,7 @@ def importer_formations(db: Session, contenu: bytes) -> dict:
                 domaine=ligne.get("domaine") or "",
                 modalite=(ligne.get("modalite") or "").strip().lower(),
             )
-        except (ValidationError, ValueError) as e:
+        except (ValidationError, ValueError, OverflowError) as e:  # OverflowError : durée « inf »
             if isinstance(e, ValidationError):
                 msg = "; ".join(f"{'.'.join(map(str, err['loc']))} : {err['msg']}" for err in e.errors())
             else:
@@ -70,11 +82,12 @@ def importer_formations(db: Session, contenu: bytes) -> dict:
             erreurs.append({"ligne": numero, "titre": ligne.get("titre"), "erreur": msg})
             continue
         cle = donnees.titre.lower()
-        if cle in titres_existants or cle in titres_fichier:
+        ancienne = existantes.get(cle)
+        if cle in titres_fichier or (ancienne and ancienne.active):
             erreurs.append({"ligne": numero, "titre": donnees.titre, "erreur": "Doublon : titre déjà présent"})
             continue
         titres_fichier.add(cle)
-        db.add(Formation(**donnees.model_dump()))
+        enregistrer(db, donnees, ancienne)
         importees += 1
 
     db.commit()

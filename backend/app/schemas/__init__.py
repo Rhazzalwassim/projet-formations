@@ -1,13 +1,40 @@
 """Schémas Pydantic : validation des entrées et format des sorties JSON."""
 from datetime import datetime
-from typing import Literal
+from typing import Generic, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Niveau = Literal["debutant", "intermediaire", "avance"]
 Modalite = Literal["presentiel", "en_ligne", "hybride"]
 Role = Literal["etudiant", "gestionnaire", "admin"]
 TypeFeedback = Literal["utile", "non_pertinent", "deja_suivi"]
+
+
+T = TypeVar("T")
+
+
+# ---------- Enveloppe commune des réponses ----------
+class Reponse(BaseModel, Generic[T]):
+    """Toute réponse réussie : {"success": true, "data": ..., "message": "..."}."""
+    success: Literal[True] = True
+    data: T
+    message: str = ""
+
+
+class DetailErreur(BaseModel):
+    code: str
+    message: str
+    details: list[dict] = []
+
+
+class ReponseErreur(BaseModel):
+    """Toute erreur : {"success": false, "error": {...}}."""
+    success: Literal[False] = False
+    error: DetailErreur
+
+
+def ok(data, message: str = "") -> dict:
+    return {"success": True, "data": data, "message": message}
 
 
 def _nettoyer_liste(valeurs: list[str]) -> list[str]:
@@ -28,6 +55,13 @@ class InscriptionIn(BaseModel):
     nom: str = Field("", max_length=120)
     password: str = Field(min_length=8, max_length=72)
 
+    @field_validator("password")
+    @classmethod
+    def _limite_bcrypt(cls, v: str) -> str:
+        if len(v.encode("utf-8")) > 72:  # un caractère accentué occupe plusieurs octets
+            raise ValueError("Mot de passe trop long (72 octets maximum)")
+        return v
+
 
 class UtilisateurOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -42,6 +76,12 @@ class JetonOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
     role: Role
+
+
+class ReponseJeton(Reponse[JetonOut]):
+    """Le jeton est aussi à la racine : la norme OAuth2 (bouton « Authorize » de Swagger) l'exige."""
+    access_token: str
+    token_type: str = "bearer"
 
 
 class UtilisateurAdminIn(InscriptionIn):
@@ -181,6 +221,33 @@ class FeedbackOut(FeedbackIn):
     id: int
 
 
+class FeedbackDetail(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    type: TypeFeedback
+    cree_le: datetime
+    formation: FormationOut
+
+
+# ---------- Parcours ----------
+class EtapeOut(BaseModel):
+    ordre: int
+    formation: FormationOut
+    prepare: list[str] = Field(description="Prérequis manquants apportés par cette étape")
+    objectif: bool
+
+
+class ParcoursOut(BaseModel):
+    objectif: FormationOut
+    etapes: list[EtapeOut]
+    duree_totale_heures: int
+    semaines_estimees: int | None = Field(description="Selon la disponibilité déclarée ; vide si elle est nulle")
+    prerequis_non_couverts: list[str]
+    avertissement: str = (
+        "Parcours indicatif, construit à partir des compétences déclarées et des prérequis du catalogue."
+    )
+
+
 class SelectionIn(BaseModel):
     formation_id: int = Field(gt=0)
 
@@ -189,3 +256,22 @@ class SelectionOut(BaseModel):
     id: int
     cree_le: datetime
     formation: FormationOut
+
+
+# ---------- Paramètres du service (administrateur) ----------
+class Parametres(BaseModel):
+    seuil_similarite: float = Field(0.05, ge=0, le=1, description="Similarité minimale pour recommander")
+    quota_recommandations_par_minute: int = Field(10, ge=1, le=1000)
+    poids_similarite: float = Field(0.55, ge=0, le=1)
+    poids_niveau: float = Field(0.15, ge=0, le=1)
+    poids_prerequis: float = Field(0.15, ge=0, le=1)
+    poids_domaine: float = Field(0.15, ge=0, le=1)
+    poids_duree: float = Field(0.10, ge=0, le=1, description="Pénalité appliquée aux formations trop longues")
+    poids_collaboratif: float = Field(0.10, ge=0, le=1, description="Bonus tiré des choix d'étudiants proches (0 = désactivé)")
+
+    @model_validator(mode="after")
+    def _somme_des_poids(self):
+        somme = self.poids_similarite + self.poids_niveau + self.poids_prerequis + self.poids_domaine
+        if abs(somme - 1) > 0.001:
+            raise ValueError(f"Les poids similarité, niveau, prérequis et domaine doivent totaliser 1 (ici {somme:.2f})")
+        return self

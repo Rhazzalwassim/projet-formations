@@ -4,12 +4,12 @@ from sqlalchemy.orm import Session
 from app.core.security import exiger_roles, utilisateur_courant
 from app.database import get_db
 from app.models import Profil, Utilisateur
-from app.schemas import ProfilIn, ProfilOut
+from app.schemas import ProfilIn, ProfilOut, Reponse, ok
 
 router = APIRouter(prefix="/api/v1/profils", tags=["Profils"])
 
 
-@router.post("", response_model=ProfilOut, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=Reponse[ProfilOut], status_code=status.HTTP_201_CREATED)
 def creer_ou_mettre_a_jour(
     donnees: ProfilIn, response: Response,
     utilisateur: Utilisateur = Depends(exiger_roles("etudiant")), db: Session = Depends(get_db),
@@ -25,18 +25,18 @@ def creer_ou_mettre_a_jour(
         db.add(profil)
     db.commit()
     db.refresh(profil)
-    return profil
+    return ok(profil, "Profil enregistré")
 
 
-@router.get("/me", response_model=ProfilOut)
+@router.get("/me", response_model=Reponse[ProfilOut])
 def mon_profil(utilisateur: Utilisateur = Depends(utilisateur_courant), db: Session = Depends(get_db)):
     profil = db.query(Profil).filter_by(utilisateur_id=utilisateur.id).first()
     if not profil:
         raise HTTPException(status_code=404, detail="Profil non trouvé : créez votre profil")
-    return profil
+    return ok(profil)
 
 
-@router.get("/{profil_id}", response_model=ProfilOut)
+@router.get("/{profil_id}", response_model=Reponse[ProfilOut])
 def lire_profil(profil_id: int, utilisateur: Utilisateur = Depends(utilisateur_courant), db: Session = Depends(get_db)):
     """Un étudiant ne peut consulter que **son propre** profil ; l'administrateur voit tout."""
     profil = db.get(Profil, profil_id)
@@ -44,4 +44,4 @@ def lire_profil(profil_id: int, utilisateur: Utilisateur = Depends(utilisateur_c
         raise HTTPException(status_code=404, detail="Profil introuvable")
     if profil.utilisateur_id != utilisateur.id and utilisateur.role != "admin":
         raise HTTPException(status_code=403, detail="Accès interdit au profil d'un autre utilisateur")
-    return profil
+    return ok(profil)

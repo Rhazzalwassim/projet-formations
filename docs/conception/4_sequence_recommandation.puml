@@ -15,18 +15,23 @@ alt Jeton invalide
 else Quota dépassé
   SEC --> UI : 429 Trop de requêtes
 end
-API -> DB : Charger profil, formations actives, feedbacks
+API -> DB : Charger profil, formations actives, avis,\nsélections de tous les étudiants, paramètres
 alt Profil absent
   API --> UI : 404 « Créez votre profil »
 else Catalogue vide
   API --> UI : 404 « Catalogue vide »
 end
-API -> M : recommander(profil, formations, feedbacks)
+API -> API : Affinités avec les étudiants proches
+API -> M : recommander(profil, formations, avis, affinités, poids, seuil)
+alt Moteur indisponible
+  M --> API : MoteurIndisponible
+  API --> UI : 503 Service indisponible
+end
 alt Profil incomplet
   M --> API : mode « repli » (formations débutant populaires)
 else Profil renseigné
   M -> M : Vectorisation TF-IDF + similarité cosinus
-  M -> M : Score = 0.55·sim + 0.15·niveau + 0.15·prérequis\n+ 0.15·domaine − 0.10·durée + feedback
+  M -> M : Score = 0.55·sim + 0.15·niveau + 0.15·prérequis\n+ 0.15·domaine − 0.10·durée + 0.10·affinité + feedback
   M -> M : Exclure « déjà suivi », pénaliser « non pertinent »
   alt Aucune correspondance (similarité < seuil)
     M --> API : Liste vide + message
@@ -35,7 +40,7 @@ else Profil renseigné
   end
 end
 API -> DB : Enregistrer recommandation + items + journal
-API --> UI : 201 JSON (scores, explications, avertissement)
+API --> UI : 201 {success, data, message}\n(scores, explications, avertissement)
 UI --> E : Affiche formations, % de correspondance,\ncompétences communes, prérequis manquants
 E -> UI : Feedback : « Utile » / « Non pertinent » / « Déjà suivi »
 UI -> API : POST /api/v1/feedback
